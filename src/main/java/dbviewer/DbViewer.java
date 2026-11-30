@@ -60,6 +60,8 @@ public final class DbViewer {
     private Font boldTreeFont;
     private TreeIcons treeIcons;
     private List<TableInfo> allTables = List.of();
+    /** Optional database spec passed on the command line. */
+    private final String startupDatabase;
     private List<TableInfo> visibleTables = List.of();
     private String defaultDatabase;
     private boolean defaultDatabaseIsSchema;
@@ -69,6 +71,11 @@ public final class DbViewer {
     private String statusText = "";
 
     public DbViewer(Display display) {
+        this(display, null);
+    }
+
+    public DbViewer(Display display, String startupDatabase) {
+        this.startupDatabase = startupDatabase;
         this.display = display;
         this.shell = new Shell(display);
         shell.setText("DB Viewer");
@@ -118,9 +125,20 @@ public final class DbViewer {
     }
 
     public static void main(String[] args) {
+        String startup = null;
+        for (String arg : args) {
+            if (arg == null || arg.isBlank()) {
+                continue;
+            }
+            if (arg.startsWith("-")) {
+                continue;
+            }
+            startup = arg;
+            break;
+        }
         Display display = new Display();
         try {
-            new DbViewer(display).run();
+            new DbViewer(display, startup).run();
         } finally {
             if (!display.isDisposed()) {
                 display.dispose();
@@ -133,6 +151,9 @@ public final class DbViewer {
         updateConnectionUi();
         setStatus("Ready. Connect to a database to begin.", false);
         shell.open();
+        if (startupDatabase != null && !startupDatabase.isBlank()) {
+            connectStartup(startupDatabase);
+        }
         while (!shell.isDisposed()) {
             if (!display.readAndDispatch()) {
                 display.sleep();
@@ -405,6 +426,71 @@ public final class DbViewer {
             shortened = shortened.substring(0, shortened.length() - 1);
         }
         return shortened + "…";
+    }
+
+    /** Connects to a database given on the command line, prompting if credentials are needed. */
+    private void connectStartup(String spec) {
+        ConnectionProfile profile = profileFromSpec(spec);
+        try {
+            database.connect(profile);
+            rememberedForeignKeys.clear();
+            defaultDatabase = null;
+            defaultDatabaseIsSchema = false;
+            setStatus("Connected to " + profile.name() + ".", false);
+            loadTables();
+            updateConnectionUi();
+            return;
+        } catch (SQLException firstError) {
+            // The first attempt used no credentials; ask the user for them.
+        }
+        ConnectionProfile chosen = new ConnectionDialog(shell, spec).open();
+        if (chosen == null) {
+            updateConnectionUi();
+            return;
+        }
+        try {
+            database.connect(chosen);
+            rememberedForeignKeys.clear();
+            defaultDatabase = null;
+            defaultDatabaseIsSchema = false;
+            setStatus("Connected to " + chosen.name() + ".", false);
+            loadTables();
+        } catch (SQLException e) {
+            reportError("Connection failed", e);
+            setStatus("Connection failed: " + messageOf(e), true);
+        }
+        updateConnectionUi();
+    }
+
+    /** Builds a connection profile from a file path or JDBC URL, detecting the format. */
+    static ConnectionProfile profileFromSpec(String spec) {
+        String trimmed = spec.trim();
+        String url;
+        String dbType;
+        String driverClass;
+        if (trimmed.toLowerCase().startsWith("jdbc:")) {
+            url = trimmed;
+            String lower = url.toLowerCase();
+            if (lower.startsWith("jdbc:sqlite:")) {
+                dbType = "SQLite";
+                driverClass = "org.sqlite.JDBC";
+            } else if (lower.startsWith("jdbc:mysql:")) {
+                dbType = "MySQL";
+                driverClass = "com.mysql.cj.jdbc.Driver";
+            } else if (lower.startsWith("jdbc:postgresql:")) {
+                dbType = "PostgreSQL";
+                driverClass = "org.postgresql.Driver";
+            } else {
+                dbType = "Generic JDBC";
+                driverClass = "";
+            }
+        } else {
+            url = "jdbc:sqlite:" + trimmed;
+            dbType = "SQLite";
+            driverClass = "org.sqlite.JDBC";
+        }
+        String name = dbType;
+        return new ConnectionProfile(name, dbType, url, "", "", driverClass);
     }
 
     private void connect() {

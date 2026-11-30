@@ -27,6 +27,7 @@ public class ConnectionDialog extends Dialog {
     private static final String POSTGRES = "PostgreSQL";
     private static final String GENERIC = "Generic JDBC";
 
+    private final String initialSpec;
     private ConnectionProfile result;
 
     private Combo typeCombo;
@@ -51,7 +52,12 @@ public class ConnectionDialog extends Dialog {
     private Text knownHostsText;
 
     public ConnectionDialog(Shell parent) {
+        this(parent, null);
+    }
+
+    public ConnectionDialog(Shell parent, String initialSpec) {
         super(parent);
+        this.initialSpec = initialSpec;
         setText("Connect to Database");
     }
 
@@ -164,6 +170,9 @@ public class ConnectionDialog extends Dialog {
 
         typeCombo.addListener(SWT.Selection, e -> applyDefaults(typeCombo.getText()));
         applyDefaults(typeCombo.getText());
+        if (initialSpec != null && !initialSpec.isBlank()) {
+            applySpec(initialSpec);
+        }
 
         // Compute both states once, then start collapsed. Toggling recomputes the size in
         // refreshTunnelUi(), so the dialog really grows/shrinks without clipping its buttons.
@@ -187,6 +196,44 @@ public class ConnectionDialog extends Dialog {
             }
         }
         return result;
+    }
+
+    /** Prefills the dialog from a file path or JDBC URL. */
+    private void applySpec(String spec) {
+        String trimmed = spec.trim();
+        String url;
+        String type;
+        String driver;
+        if (trimmed.toLowerCase().startsWith("jdbc:")) {
+            url = trimmed;
+            String lower = url.toLowerCase();
+            if (lower.startsWith("jdbc:sqlite:")) {
+                type = SQLITE;
+                driver = "org.sqlite.JDBC";
+            } else if (lower.startsWith("jdbc:mysql:")) {
+                type = MYSQL;
+                driver = "com.mysql.cj.jdbc.Driver";
+            } else if (lower.startsWith("jdbc:postgresql:")) {
+                type = POSTGRES;
+                driver = "org.postgresql.Driver";
+            } else {
+                type = GENERIC;
+                driver = "";
+            }
+        } else {
+            url = "jdbc:sqlite:" + trimmed;
+            type = SQLITE;
+            driver = "org.sqlite.JDBC";
+        }
+        for (int i = 0; i < typeCombo.getItemCount(); i++) {
+            if (typeCombo.getItem(i).equals(type)) {
+                typeCombo.select(i);
+                break;
+            }
+        }
+        nameText.setText(type);
+        urlText.setText(url);
+        driverText.setText(driver);
     }
 
     private void applyDefaults(String type) {
