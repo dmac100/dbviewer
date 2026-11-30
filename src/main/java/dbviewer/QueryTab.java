@@ -137,14 +137,17 @@ final class QueryTab {
         CTabItem old = item;
         boolean sameFolder = old.getParent() == folder;
         moving = true;
-        old.dispose();
-        item = new CTabItem(folder, SWT.CLOSE, Math.max(0, Math.min(index, folder.getItemCount())));
-        if (!sameFolder) {
-            control.setParent(folder);
+        try {
+            old.dispose();
+            item = new CTabItem(folder, SWT.CLOSE, Math.max(0, Math.min(index, folder.getItemCount())));
+            if (!sameFolder) {
+                control.setParent(folder);
+            }
+            item.setControl(control);
+            bind(item);
+        } finally {
+            moving = false;
         }
-        item.setControl(control);
-        bind(item);
-        moving = false;
         folder.setSelection(item);
     }
 
@@ -224,6 +227,10 @@ final class QueryTab {
             scheduleFinish(sql, null, e, cancel);
         } catch (RuntimeException e) {
             scheduleFinish(sql, null, new SQLException("Unexpected error: " + e.getMessage(), e), cancel);
+        } catch (Error e) {
+            // release the running-query state, then let the crash dialog report it
+            scheduleFinish(sql, null, new SQLException("Unexpected error: " + e, e), cancel);
+            throw e;
         }
     }
 

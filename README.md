@@ -119,6 +119,8 @@ macOS x86_64, and macOS aarch64. If you are on another architecture, change the
   are offered as a list, with a *Remember this table for the session* checkbox. The generated
   `SELECT` runs in a new tab. Session choices are cleared when the connection changes.
 - Status bar messages are shortened to fit the window; hover over them for the full text.
+- An unexpected error does not close the app: a dialog shows the details (with **Copy details**),
+  and you can **Continue** or **Quit**. The stack trace also goes to standard error.
 - Queries run on a background thread with a wait cursor, so the window stays responsive.
   Click **Stop Query** (toolbar or *Query* menu) to cancel the running statement; only one
   query runs at a time. Cancellation depends on the JDBC driver supporting `Statement.cancel()`.

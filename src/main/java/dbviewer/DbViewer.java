@@ -137,6 +137,7 @@ public final class DbViewer {
             break;
         }
         Display display = new Display();
+        CrashDialog.install(display);
         try {
             new DbViewer(display, startup).run();
         } finally {
@@ -152,11 +153,19 @@ public final class DbViewer {
         setStatus("Ready. Connect to a database to begin.", false);
         shell.open();
         if (startupDatabase != null && !startupDatabase.isBlank()) {
-            connectStartup(startupDatabase);
+            try {
+                connectStartup(startupDatabase);
+            } catch (RuntimeException | Error e) {
+                CrashDialog.report(display, e);
+            }
         }
         while (!shell.isDisposed()) {
-            if (!display.readAndDispatch()) {
-                display.sleep();
+            try {
+                if (!display.readAndDispatch()) {
+                    display.sleep();
+                }
+            } catch (RuntimeException | Error e) {
+                CrashDialog.report(display, e);
             }
         }
         if (!display.isDisposed()) {
